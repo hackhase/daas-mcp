@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.env
+cache.db
+cache.db-wal
+cache.db-shm
+.pytest_cache/
+
+# 这个测试测的是后端闸门（D:\Python\django\daas_collect），依赖本地路径，
+# 不随 MCP 包发布，只在本机跑。
+tests/test_query_guard.py
