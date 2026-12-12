@@ -2,8 +2,9 @@
 
 # 老王数据 MCP Server
 
-把 [softrr.cn](https://www.softrr.cn) 的四类真实数据接进 Claude Code、Cursor、WorkBuddy 这类支持 MCP 的客户端。
-装上之后，直接在对话里问"宁波最近有哪些医院项目在招标""鄞州区二手房均价多少""海康的设备在浙江哪些项目用过"，模型自己去查。
+## 项目简介
+
+把 [softrr.cn](https://www.softrr.cn) 的四类真实数据接进 Claude Code、Cursor、Cherry Studio 这类支持 MCP 的客户端。装上之后，直接在对话里问"宁波最近有哪些医院项目在招标""鄞州区二手房均价多少""海康的设备在浙江哪些项目用过"，模型自己去查。
 
 不是 demo 数据，后端每天在跑增量采集：
 
@@ -14,7 +15,7 @@
 | A 股行情 | 5579 只标的 / 398 万根日线 / 1991 年至今 | 交易日收盘后 |
 | 汇率 | 165 种货币 | 每日 |
 
-## 七个工具
+七个工具，全部只读。所有上报接口（`ingest`）都没有暴露，agent 不可能改到你的数据。
 
 | 工具 | 解决的问题 | 背后接口 |
 |---|---|---|
@@ -26,7 +27,79 @@
 | `forex_convert` | 165 种货币换算 | `/forex/convert/` |
 | `data_overview` | 四类数据的规模与更新状态，模型拿不准时先调它 | 各 `/summary/` |
 
-工具只读。所有上报接口（`ingest`）都没有暴露，agent 不可能改到你的数据。
+## 部署指南
+
+需要 Python 3.10+。服务是本地 stdio 模式，不需要单独起服务，客户端会自己拉起。
+
+### 一、安装
+
+推荐用 uvx，不用装、不污染环境：
+
+```bash
+uvx daas-mcp
+```
+
+或者装进当前环境：
+
+```bash
+pip install daas-mcp
+
+# 国内访问 PyPI 官方源很慢，换镜像
+pip install daas-mcp -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+也可以从源码装：
+
+```bash
+git clone https://github.com/hackhase/daas-mcp.git
+cd daas-mcp
+python -m venv .venv
+.venv\Scripts\python -m pip install -e .    # Windows
+.venv/bin/python -m pip install -e .        # macOS / Linux
+```
+
+### 二、客户端配置
+
+标准 MCP 配置（Claude Code、Cursor、Cherry Studio、Cline 通用）：
+
+```json
+{
+  "mcpServers": {
+    "daas-mcp": {
+      "command": "uvx",
+      "args": ["daas-mcp"],
+      "env": {
+        "SOFTRR_API_KEY": ""
+      }
+    }
+  }
+}
+```
+
+Claude Code 一行接入：
+
+```bash
+claude mcp add daas-mcp -- uvx daas-mcp
+```
+
+从源码装的，把 `command` 换成你机器上的解释器路径、`args` 换成 `["-m", "daas_mcp"]` 即可。
+
+### 三、环境变量
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `SOFTRR_API_BASE` | `https://api.softrr.cn/api/v1` | 后端地址，本地调试可指向 `127.0.0.1:8000` |
+| `SOFTRR_API_KEY` | 空 | 不填只能匿名调用，**每个 IP 每天 30 次**。到 [softrr.cn](https://www.softrr.cn/) 注册拿 key 后按次计费、不限次数 |
+| `DAAS_MCP_DAILY_LIMIT` | `500` | 本地每日调用上限，防 agent 在一个长任务里把接口刷爆 |
+| `DAAS_MCP_HOME` | `%LOCALAPPDATA%\daas-mcp` | 缓存和用量计数落盘位置 |
+
+### 四、自检
+
+```bash
+python -m daas_mcp
+```
+
+没有输出是正常的——stdio 服务在等客户端发 `initialize`。
 
 ## 使用示例
 
@@ -48,114 +121,6 @@
 > → `forex_convert(from="USD", to="CNY", amount=100)`
 
 参数不用背：城市名会自动转成行政区划码，阶段名会转成内部码，模型拿不准时先调 `data_overview` 看有哪些数据集。
-
-## 安装
-
-需要 Python 3.10+。
-
-```bash
-git clone https://github.com/hackhase/daas-mcp.git
-cd daas-mcp
-python -m venv .venv
-# Windows
-.venv\Scripts\python -m pip install -e .
-# macOS / Linux
-.venv/bin/python -m pip install -e .
-```
-
-自检（会真的打一次线上接口）：
-
-```bash
-.venv\Scripts\python -m daas_mcp
-```
-
-没有输出是正常的——stdio 服务在等客户端发 `initialize`。
-
-## 接到客户端
-
-### Claude Code
-
-```bash
-claude mcp add softrr-data -- uvx daas-mcp
-```
-
-或者写进项目根的 `.mcp.json`（源码安装的把 `command` 换成你机器上的解释器路径）：
-
-```json
-{
-  "mcpServers": {
-    "softrr-data": {
-      "command": "uvx",
-      "args": ["daas-mcp"],
-      "env": {
-        "DAAS_MCP_DAILY_LIMIT": "500"
-      }
-    }
-  }
-}
-```
-
-### Cursor / 其他 stdio 客户端
-
-同样是 `command` + `args` 的形式，路径换成你机器上的解释器即可：
-
-```json
-{
-  "mcpServers": {
-    "softrr-data": {
-      "command": "/Users/me/daas-mcp/.venv/bin/python",
-      "args": ["-m", "daas_mcp"]
-    }
-  }
-}
-```
-
-### 从 PyPI 安装（推荐）
-
-```bash
-# 不安装，直接跑
-uvx daas-mcp
-
-# 或装进当前环境
-pip install daas-mcp
-```
-
-国内访问 PyPI 官方源很慢，换成镜像：
-
-```bash
-pip install daas-mcp -i https://pypi.tuna.tsinghua.edu.cn/simple
-```
-
-Claude Code 一行接入：
-
-```bash
-claude mcp add softrr-data -- uvx daas-mcp
-```
-
-JSON 配置：
-
-```json
-{
-  "mcpServers": {
-    "softrr-data": {
-      "command": "uvx",
-      "args": ["daas-mcp"],
-      "env": {
-        "SOFTRR_API_KEY": "填你的 key；不填只有每天 30 次匿名额度"
-      }
-    }
-  }
-}
-```
-
-## 环境变量
-
-| 变量 | 默认 | 作用 |
-|---|---|---|
-| `SOFTRR_API_BASE` | `https://api.softrr.cn/api/v1` | 后端地址，本地调试可指向 `127.0.0.1:8000` |
-| `SOFTRR_API_KEY` | 空 | 不填只能匿名调用，**每个 IP 每天 30 次**。到 [softrr.cn](https://www.softrr.cn/) 注册拿 key 后按次计费、不限次数 |
-| `DAAS_MCP_DAILY_LIMIT` | `500` | 本地每日调用上限，防 agent 在一个长任务里把接口刷爆 |
-| `DAAS_MCP_HOME` | `%LOCALAPPDATA%\daas-mcp` | 缓存和用量计数落盘位置 |
 
 ## 缓存与配额
 
