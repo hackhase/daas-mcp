@@ -2,6 +2,8 @@
 
 # 老王数据 MCP Server
 
+[![hackhase/daas-mcp MCP server](https://glama.ai/mcp/servers/hackhase/daas-mcp/badges/score.svg)](https://glama.ai/mcp/servers/hackhase/daas-mcp)
+
 ## 项目简介
 
 把 [softrr.cn](https://www.softrr.cn) 的四类真实数据接进 Claude Code、Cursor、Cherry Studio 这类支持 MCP 的客户端。装上之后，直接在对话里问"宁波最近有哪些医院项目在招标""鄞州区二手房均价多少""海康的设备在浙江哪些项目用过"，模型自己去查。
