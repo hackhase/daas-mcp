@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hackhase/daas-mcp",
+  "title": "Softrr Data",
+  "description": "Chinese public data: bidding notices, housing prices, A-share quotes, FX rates",
+  "version": "0.1.1",
+  "websiteUrl": "https://www.softrr.cn",
+  "repository": {
+    "url": "https://github.com/hackhase/daas-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "daas-mcp",
+      "version": "0.1.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SOFTRR_API_KEY",
+          "description": "API key from softrr.cn. Optional; without it the free tier is 30 calls/day per IP.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

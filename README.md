@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.hackhase/daas-mcp -->
+
 # 老王数据 MCP Server
 
 把 [softrr.cn](https://www.softrr.cn) 的四类真实数据接进 Claude Code、Cursor、WorkBuddy 这类支持 MCP 的客户端。
@@ -95,6 +97,12 @@ uvx daas-mcp
 
 # 或装进当前环境
 pip install daas-mcp
+```
+
+国内访问 PyPI 官方源很慢，换成镜像：
+
+```bash
+pip install daas-mcp -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
 Claude Code 一行接入：
