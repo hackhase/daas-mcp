@@ -39,6 +39,12 @@
 uvx daas-mcp
 ```
 
+国内如果用的是阿里云等 PyPI 镜像，新包可能有几小时到一天的同步延迟，这时会报 `No solution found ... not found in the package registry`。指定一个已同步的源即可：
+
+```bash
+uvx --default-index https://pypi.tuna.tsinghua.edu.cn/simple daas-mcp
+```
+
 或者装进当前环境：
 
 ```bash
