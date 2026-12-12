@@ -28,6 +28,27 @@
 
 工具只读。所有上报接口（`ingest`）都没有暴露，agent 不可能改到你的数据。
 
+## 使用示例
+
+装好之后直接在对话里问，模型自己去调工具：
+
+> 宁波最近一个月有哪些医院项目在招标？
+> → `bid_search(keyword="医院", city="宁波", days=30)`
+
+> 鄞州区二手房现在什么价？跟海曙差多少？
+> → `housing_price(city="宁波", district="鄞州区")`
+
+> 海康在浙江哪些项目中标过？
+> → `bid_brand(brand="海康")`
+
+> 贵州茅台最近 30 天的走势
+> → `stock_query(symbol="600519", days=30)`
+
+> 100 美元换多少人民币
+> → `forex_convert(from="USD", to="CNY", amount=100)`
+
+参数不用背：城市名会自动转成行政区划码，阶段名会转成内部码，模型拿不准时先调 `data_overview` 看有哪些数据集。
+
 ## 安装
 
 需要 Python 3.10+。
