@@ -67,13 +67,16 @@ python -m venv .venv
   "mcpServers": {
     "daas-mcp": {
       "command": "uvx",
-      "args": ["daas-mcp"],
-      "env": {
-        "SOFTRR_API_KEY": ""
-      }
+      "args": ["daas-mcp"]
     }
   }
 }
+```
+
+需要绑定 API Key 就在配置里加一段 `env`：
+
+```json
+"env": { "SOFTRR_API_KEY": "你的 key" }
 ```
 
 Claude Code 一行接入：
@@ -96,10 +99,10 @@ claude mcp add daas-mcp -- uvx daas-mcp
 ### 四、自检
 
 ```bash
-python -m daas_mcp
+uvx daas-mcp
 ```
 
-没有输出是正常的——stdio 服务在等客户端发 `initialize`。
+没有输出是正常的——stdio 服务在等客户端发 `initialize`。从源码装的用 `python -m daas_mcp`。
 
 ## 使用示例
 
