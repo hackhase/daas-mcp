@@ -25,7 +25,7 @@ import httpx
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 DEFAULT_BASE = "https://api.softrr.cn/api/v1"
-USER_AGENT = "daas-mcp/0.1 (+https://www.softrr.cn)"
+USER_AGENT = "daas-mcp/0.1.2 (+https://www.softrr.cn)"
 
 # 缓存键里带版本号：将来接口返回结构变了，改这个值就能让旧缓存全部失效，
 # 不用让用户手动删 cache.db。

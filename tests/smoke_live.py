@@ -39,13 +39,11 @@ def main() -> int:
         started = time.time()
         out = fn()
         cost = time.time() - started
-        try:
-            payload = json.loads(out.split("\n…（已截断")[0])
-        except json.JSONDecodeError:
-            payload = None
 
-        ok = not (isinstance(payload, dict) and payload.get("ok") is False)
-        head = out.replace("\n", " ")[:220]
+        # 工具现在返回结构对象（0.1.2 起），不再是 json 字符串
+        payload = out if isinstance(out, dict) else None
+        ok = isinstance(payload, dict) and payload.get("ok") is not False
+        head = json.dumps(payload, ensure_ascii=False)[:220] if payload is not None else str(out)[:220]
         print(f"[{'PASS' if ok else 'CHECK'}] {name}  {cost:.1f}s")
         print(f"    {head}")
         if not ok and "错误路径" not in name:

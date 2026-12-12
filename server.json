@@ -3,8 +3,15 @@
   "name": "io.github.hackhase/daas-mcp",
   "title": "Softrr Data",
   "description": "Chinese public data: bidding notices, housing prices, A-share quotes, FX rates",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "websiteUrl": "https://www.softrr.cn",
+  "icons": [
+    {
+      "src": "https://www.softrr.cn/favicon.png",
+      "mimeType": "image/png",
+      "sizes": ["256x256"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/hackhase/daas-mcp",
     "source": "github"
@@ -13,7 +20,7 @@
     {
       "registryType": "pypi",
       "identifier": "daas-mcp",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "transport": {
         "type": "stdio"
       },

@@ -3,7 +3,9 @@
 设计取舍：
 - 只读。写接口（ingest / 上报）一律不暴露，避免 agent 误写生产数据。
 - 每个工具都做"人话 → 接口参数"的翻译，模型不需要知道 330200 是宁波。
-- 返回结构统一裁到 8k 字符以内，够模型读，又不至于把上下文吃掉。
+- 返回的是结构化对象，不是序列化后的字符串：交给框架统一编码，避免外面再包
+  一层 {"result": "..."} 造成二次序列化。
+- 超出长度预算时按"条目"裁切，保证输出永远是合法 JSON，并在 truncated 字段说明裁了什么。
 """
 
 from __future__ import annotations
@@ -98,11 +100,108 @@ def safe(fn):
     return wrapper
 
 
-def _dump(obj: Any, limit: int = 8000) -> str:
-    text = json.dumps(obj, ensure_ascii=False, indent=1, default=str)
-    if len(text) > limit:
-        text = text[:limit] + "\n…（已截断，缩小条件可看全）"
-    return text
+# 返回体积预算（字符数，序列化后计）。超了就按条目裁，不按字符切。
+CHAR_BUDGET = 8000
+
+
+def _size(obj: Any) -> int:
+    """按框架实际产出估算体积。
+
+    MCP 把结构转成 text content 时会带缩进，紧凑格式算出来的长度偏小 15% 以上，
+    照那个数裁就会稳定超预算。这里用同样的缩进口径算。
+    """
+    return len(json.dumps(obj, ensure_ascii=False, indent=2, default=str))
+
+
+def _heaviest_list(obj: Any) -> tuple[list[Any] | None, str]:
+    """找出最占空间的列表，优先从它开刀。返回 (列表, 路径)。"""
+    best: list[Any] | None = None
+    best_path = ""
+    best_size = -1
+    stack: list[tuple[Any, str]] = [(obj, "")]
+    while stack:
+        node, path = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        for key, value in node.items():
+            child = f"{path}.{key}" if path else key
+            if isinstance(value, list):
+                if not value:
+                    continue
+                size = _size(value)
+                if size > best_size:
+                    best, best_path, best_size = value, child, size
+                for i, item in enumerate(value):
+                    if isinstance(item, dict):
+                        stack.append((item, f"{child}[{i}]"))
+            elif isinstance(value, dict):
+                stack.append((value, child))
+    return best, best_path
+
+
+def _dump(obj: Any, budget: int = CHAR_BUDGET) -> dict[str, Any]:
+    """把结果整理成可返回的结构对象。
+
+    两条硬约束：
+
+    1. 返回结构，不返回 json 字符串。返回 str 时框架会按 {"result": "<str>"} 再包一层，
+       同一份 JSON 被序列化两次，token 白烧，调用方还得多解析一层。
+    2. 超预算时按"条目"裁，绝不按字符切。按字符切会把 JSON 切成语法不完整的片段，
+       调用方直接解析失败；宁可少给几条，并在 truncated_fields 里写明裁了哪个字段多少条。
+    """
+    if not isinstance(obj, dict):
+        obj = {"data": obj}
+
+    trimmed: dict[str, int] = {}
+
+    def fit(target: list[Any], path: str) -> int:
+        """二分出"能塞进预算的最长前缀"。
+
+        原来是一刀砍半，50 条 → 25 → 12，往往离预算还差一大截就停了。
+        二分能找到真正的上限，同样的 8k 预算能多给一倍数据。
+        """
+        original = list(target)
+        lo, hi, best = 1, len(original), 0
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            target[:] = original[:mid]
+            if _size(obj) <= budget:
+                best = mid
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        target[:] = original[:best] if best else original[:1]
+        removed = len(original) - len(target)
+        if removed:
+            trimmed[path] = trimmed.get(path, 0) + removed
+        return len(target)
+
+    while _size(obj) > budget:
+        target, path = _heaviest_list(obj)
+        if target is None or len(target) <= 1:
+            break
+        before = len(target)
+        after = fit(target, path)
+        if after >= before:  # 一点都裁不动，再循环也没意义
+            break
+
+    if trimmed:
+        obj["truncated"] = True
+        obj["truncated_fields"] = trimmed
+        obj["truncated_note"] = (
+            "结果超出单次返回上限，列表已按条目裁剪；缩小 page_size 或加筛选条件可看全。"
+        )
+        # 补了说明字段后可能又略微越界，再收一轮
+        while _size(obj) > budget:
+            target, path = _heaviest_list(obj)
+            if target is None or len(target) <= 1:
+                break
+            before = len(target)
+            after = fit(target, path)
+            if after >= before:
+                break
+
+    return obj
 
 
 def _brief_notice(row: dict) -> dict:
@@ -132,7 +231,7 @@ def bid_search(
     date_to: str | None = None,
     page: int = 1,
     page_size: int = 10,
-) -> str:
+) -> dict[str, Any]:
     """检索浙江省工程建设招投标公告（38.8 万条，2023-11 至今，每天上午 9 点更新）。
 
     什么时候用：问"某地最近有哪些招标""某关键词/企业有没有中标记录""某行业发了多少标"。
@@ -205,21 +304,25 @@ def bid_search(
 
     body, cached = client().get("/jyxxgk/notices/", params, ttl=1800)
     rows = _rows(body)
-    return _dump(
+    payload = _dump(
         {
             "total": _field(body, "count"),
             "page": _field(body, "page"),
-            "returned": len(rows),
             "cached": cached,
             "notices": [_brief_notice(r) for r in rows],
             "disclaimer": _field(body, "disclaimer"),
         }
     )
+    # 裁剪发生在 _dump 内部，returned 必须等它跑完再算，否则会报出比实际条数多的数字。
+    payload["returned"] = len(payload.get("notices") or [])
+    return payload
 
 
 @mcp.tool()
 @safe
-def bid_project(project_code: str | None = None, keyword: str | None = None) -> str:
+def bid_project(
+    project_code: str | None = None, keyword: str | None = None
+) -> dict[str, Any]:
     """查一个招投标项目的全流程时间线，或按关键词找项目。
 
     两种用法：
@@ -285,7 +388,7 @@ def bid_project(project_code: str | None = None, keyword: str | None = None) -> 
 
 @mcp.tool()
 @safe
-def bid_brand(brand: str, limit: int = 8) -> str:
+def bid_brand(brand: str, limit: int = 8) -> dict[str, Any]:
     """查某个材料/设备品牌在浙江招投标里出现过多少次、出现在哪些项目和哪些材料上。
 
     数据来源是招标文件公示附件里的品牌清单（不是全网猜的），所以能回答
@@ -323,7 +426,7 @@ def housing_price(
     district: str | None = None,
     community: str | None = None,
     months: int = 12,
-) -> str:
+) -> dict[str, Any]:
     """查杭州 / 宁波 / 温州的二手房价格，支持城市均价、区县均价、单个小区走势。
 
     三种粒度，按你给什么参数自动切换：
@@ -443,7 +546,7 @@ def housing_price(
 
 @mcp.tool()
 @safe
-def stock_query(query: str, history_days: int = 0) -> str:
+def stock_query(query: str, history_days: int = 0) -> dict[str, Any]:
     """查 A 股实时行情，或指定天数的历史日线。
 
     参数：
@@ -538,7 +641,9 @@ def stock_query(query: str, history_days: int = 0) -> str:
 
 @mcp.tool()
 @safe
-def forex_convert(from_currency: str = "USD", to_currency: str = "CNY", amount: float = 1.0) -> str:
+def forex_convert(
+    from_currency: str = "USD", to_currency: str = "CNY", amount: float = 1.0
+) -> dict[str, Any]:
     """货币换算，用当日中间价。覆盖 160+ 种货币（ISO 三字母代码，如 USD/CNY/EUR/JPY）。
 
     什么时候用：报价折算、跨境结算估算、看某货币今天对人民币多少。
@@ -574,7 +679,7 @@ def forex_convert(from_currency: str = "USD", to_currency: str = "CNY", amount: 
 
 @mcp.tool()
 @safe
-def data_overview() -> str:
+def data_overview() -> dict[str, Any]:
     """四类数据集的规模与更新状态。第一次用这套工具时先调它，能帮你判断问题能不能回答。
 
     返回：招投标公告/项目数与覆盖区间、房产小区/房源数与最新快照日期、

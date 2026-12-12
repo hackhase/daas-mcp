@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "daas-mcp"
-version = "0.1.1"
+version = "0.1.2"
 description = "MCP server for softrr public data API: Zhejiang bidding notices, housing prices, A-share quotes, FX rates"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,6 +24,15 @@ Issues = "https://github.com/hackhase/daas-mcp/issues"
 
 [project.scripts]
 daas-mcp = "daas_mcp.server:main"
+
+[tool.hatch.build]
+# 防止编辑器/手工备份的文件被打进发行包：0.1.2 构建时 server.py.bak-* 就被卷进去过。
+exclude = [
+  "**/*.bak",
+  "**/*.bak-*",
+  "**/*.orig",
+  "**/__pycache__",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/daas_mcp"]
